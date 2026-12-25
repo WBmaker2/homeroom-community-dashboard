@@ -16,20 +16,14 @@ function expectToContainRule(source: string, ruleSnippet: string) {
 }
 
 describe("firestore cloud activity rules", () => {
-  it("reads both legacy and owner-aware schemas for public activity documents", () => {
+  it("serves only name-free activities by code and never lists activity codes", () => {
     expectToContainRule(
       rulesSource,
-      'return data.app == "homeroom-community-dashboard" && data.schemaVersion == 1',
+      'return data.app == "homeroom-community-dashboard" && data.schemaVersion == 3',
     );
-    expectToContainRule(
-      rulesSource,
-      'return data.app == "homeroom-community-dashboard" && data.schemaVersion == 2',
-    );
-    expectToContainRule(
-      rulesSource,
-      "return isLegacyHomeroomActivity(data) || isOwnerAwareHomeroomActivity(data)",
-    );
-    expectToContainRule(rulesSource, "allow read: if isExistingHomeroomActivity();");
+    expectToContainRule(rulesSource, "allow get: if isPublicHomeroomActivity(resource.data);");
+    expectToContainRule(rulesSource, "allow list: if false;");
+    expect(normalizeRules(rulesSource).split("match /submissions/")[0]).not.toContain("allow read");
   });
 
   it("requires authenticated owner-aware schema for cloud activity create/update/delete", () => {
@@ -50,7 +44,7 @@ describe("firestore cloud activity rules", () => {
     expectToContainRule(rulesSource, "request.resource.data.payload is string");
     expectToContainRule(
       rulesSource,
-      "return isOwnerAwareHomeroomActivity(request.resource.data) && request.resource.data.code == code",
+      "return isPublicHomeroomActivity(request.resource.data) && request.resource.data.code == code",
     );
   });
 
@@ -61,7 +55,7 @@ describe("firestore cloud activity rules", () => {
     );
     expectToContainRule(
       rulesSource,
-      "return isHomeroomActivity(parent.data) && request.resource.data.classId == parent.data.classId && request.resource.data.activityId == parent.data.activityId;",
+      "return isPublicHomeroomActivity(parent.data) && request.resource.data.classId == parent.data.classId && request.resource.data.activityId == parent.data.activityId;",
     );
     expectToContainRule(
       rulesSource,

@@ -146,7 +146,7 @@ describe("teacher scoped invite codes", () => {
 });
 
 describe("cloud participation helpers", () => {
-  it("publishes only the student fields needed for participation", () => {
+  it("publishes student numbers without any student or class names", () => {
     const snapshot = createCloudActivitySnapshot({
       teacherId: "T-K7Q2M9P4",
       teacherUid: "uid-1a2b3c4d",
@@ -159,12 +159,10 @@ describe("cloud participation helpers", () => {
     expect(snapshot.homeroomClass.students[0]).toEqual({
       studentId: sampleClass.students[0]?.studentId,
       studentNumber: sampleClass.students[0]?.studentNumber,
-      displayName: sampleClass.students[0]?.displayName,
     });
-    expect("name" in snapshot.homeroomClass.students[0]!).toBe(false);
-    expect("supportNotes" in snapshot.homeroomClass.students[0]!).toBe(false);
+    expect(snapshot.homeroomClass).not.toHaveProperty("name");
     expect(snapshot.ruleCandidate?.title).toBe(sampleRuleCandidates[0]?.title);
-    expect(snapshot.schemaVersion).toBe(2);
+    expect(snapshot.schemaVersion).toBe(3);
     expect(snapshot.teacherUid).toBe("uid-1a2b3c4d");
     expect("teacherEmail" in snapshot).toBe(false);
   });
@@ -193,7 +191,7 @@ describe("cloud participation helpers", () => {
     const parsed = parseCloudActivitySnapshot(publicPayload);
 
     expect(parsed?.teacherUid).toBe("uid-1a2b3c4d");
-    expect(parsed?.schemaVersion).toBe(2);
+    expect(parsed?.schemaVersion).toBe(3);
 
     expect(
       parseCloudActivitySnapshot({
@@ -203,42 +201,23 @@ describe("cloud participation helpers", () => {
     ).toBeNull();
   });
 
-  it("parses legacy cloud activity payloads without teacherUid for student lookup", () => {
-    const legacyPayload = {
-      app: "homeroom-community-dashboard",
-      schemaVersion: 1,
+  it.each([1, 2])("rejects schema %i payloads that were published with student names", (schemaVersion) => {
+    const snapshot = createCloudActivitySnapshot({
       teacherId: "T-K7Q2M9P4",
-      publishedAt: "2026-05-05T10:00:00.000Z",
-      homeroomClass: {
-        classId: sampleClass.classId,
-        name: sampleClass.name,
-        status: sampleClass.status,
-        students: sampleClass.students.map((student) => ({
-          studentId: student.studentId,
-          studentNumber: student.studentNumber,
-          displayName: student.displayName,
-        })),
-      },
+      teacherUid: "uid-1a2b3c4d",
+      homeroomClass: sampleClass,
       activity: sampleActivities[0]!,
-      ruleCandidate: {
-        ruleCandidateId: sampleRuleCandidates[0]!.ruleCandidateId,
-        title: sampleRuleCandidates[0]!.title,
-        description: sampleRuleCandidates[0]!.description,
-        status: sampleRuleCandidates[0]!.status,
-        votes: sampleRuleCandidates[0]!.votes,
-      },
-    };
-
-    const parsed = parseCloudActivitySnapshot(legacyPayload);
-
-    expect(parsed?.schemaVersion).toBe(1);
-    expect(parsed?.teacherUid).toBeUndefined();
-    expect(parsed).toMatchObject({
-      app: "homeroom-community-dashboard",
-      schemaVersion: 1,
-      teacherId: "T-K7Q2M9P4",
+      ruleCandidates: sampleRuleCandidates,
+      publishedAt: "2026-05-05T10:00:00.000Z",
     });
-    expect((parsed as Record<string, unknown>)).not.toHaveProperty("teacherUid");
+
+    expect(
+      parseCloudActivitySnapshot({
+        ...snapshot,
+        schemaVersion,
+        homeroomClass: { ...snapshot.homeroomClass, name: sampleClass.name, students: sampleClass.students },
+      }),
+    ).toBeNull();
   });
 
   it("uses participation key for one-time cloud submissions and submission id for repeated submissions", () => {

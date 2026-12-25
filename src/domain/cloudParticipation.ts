@@ -8,14 +8,14 @@ import type {
   Student,
 } from "./types";
 
-export const CLOUD_SCHEMA_VERSION = 2;
-export const CLOUD_SCHEMA_VERSION_LEGACY = 1;
+// Versions 1 and 2 published student names. They are no longer read or written.
+export const CLOUD_SCHEMA_VERSION = 3;
 export const CLOUD_SUBMISSION_SCHEMA_VERSION = 1;
 export const DEFAULT_CLOUD_COLLECTION = "homeroomPublicActivities";
 
-export type CloudPublicStudent = Pick<Student, "studentId" | "studentNumber" | "displayName">;
+export type CloudPublicStudent = Pick<Student, "studentId" | "studentNumber">;
 
-export type CloudPublicClass = Pick<HomeroomClass, "classId" | "name" | "status"> & {
+export type CloudPublicClass = Pick<HomeroomClass, "classId" | "status"> & {
   students: CloudPublicStudent[];
 };
 
@@ -24,27 +24,16 @@ export type CloudRuleCandidate = Pick<
   "ruleCandidateId" | "title" | "description" | "status" | "votes"
 >;
 
-type CloudActivityCoreSnapshot = {
+export type CloudActivitySnapshot = {
   app: typeof APP_ID;
-  schemaVersion: typeof CLOUD_SCHEMA_VERSION | typeof CLOUD_SCHEMA_VERSION_LEGACY;
+  schemaVersion: typeof CLOUD_SCHEMA_VERSION;
   teacherId: string;
+  teacherUid: string;
   publishedAt: string;
   homeroomClass: CloudPublicClass;
   activity: ParticipationActivity;
   ruleCandidate?: CloudRuleCandidate;
 };
-
-export type CloudActivitySnapshot = CloudActivityCoreSnapshot & {
-  schemaVersion: typeof CLOUD_SCHEMA_VERSION;
-  teacherUid: string;
-};
-
-export type LegacyCloudActivitySnapshot = CloudActivityCoreSnapshot & {
-  schemaVersion: typeof CLOUD_SCHEMA_VERSION_LEGACY;
-  teacherUid?: never;
-};
-
-export type ParsedCloudActivitySnapshot = CloudActivitySnapshot | LegacyCloudActivitySnapshot;
 
 export type CloudSubmissionPayload = {
   app: typeof APP_ID;
@@ -83,12 +72,10 @@ export function createCloudActivitySnapshot(params: {
     publishedAt: params.publishedAt,
     homeroomClass: {
       classId: params.homeroomClass.classId,
-      name: params.homeroomClass.name,
       status: params.homeroomClass.status,
       students: params.homeroomClass.students.map((student) => ({
         studentId: student.studentId,
         studentNumber: student.studentNumber,
-        displayName: student.displayName,
       })),
     },
     activity: params.activity,
@@ -172,20 +159,18 @@ export function mergeParticipationSubmissions(
   };
 }
 
-export function parseCloudActivitySnapshot(
-  value: unknown,
-): ParsedCloudActivitySnapshot | null {
-  if (!isRecord(value) || value.app !== APP_ID) {
-    return null;
-  }
-
-  const schemaVersion = value.schemaVersion;
-  if (schemaVersion !== CLOUD_SCHEMA_VERSION_LEGACY && schemaVersion !== CLOUD_SCHEMA_VERSION) {
+export function parseCloudActivitySnapshot(value: unknown): CloudActivitySnapshot | null {
+  if (
+    !isRecord(value) ||
+    value.app !== APP_ID ||
+    value.schemaVersion !== CLOUD_SCHEMA_VERSION
+  ) {
     return null;
   }
 
   if (
     typeof value.teacherId !== "string" ||
+    typeof value.teacherUid !== "string" ||
     typeof value.publishedAt !== "string" ||
     !isCloudPublicClass(value.homeroomClass) ||
     !isParticipationActivity(value.activity)
@@ -193,33 +178,19 @@ export function parseCloudActivitySnapshot(
     return null;
   }
 
-  const baseSnapshot: Omit<CloudActivityCoreSnapshot, "schemaVersion" | "teacherUid"> = {
+  const snapshot: CloudActivitySnapshot = {
     app: APP_ID,
+    schemaVersion: CLOUD_SCHEMA_VERSION,
     teacherId: value.teacherId,
+    teacherUid: value.teacherUid,
     publishedAt: value.publishedAt,
     homeroomClass: value.homeroomClass,
     activity: value.activity,
   };
-  const snapshotWithCandidate = isCloudRuleCandidate(value.ruleCandidate)
-    ? { ...baseSnapshot, ruleCandidate: value.ruleCandidate }
-    : baseSnapshot;
 
-  if (schemaVersion === CLOUD_SCHEMA_VERSION) {
-    if (typeof value.teacherUid !== "string") {
-      return null;
-    }
-
-    return {
-      ...snapshotWithCandidate,
-      schemaVersion: CLOUD_SCHEMA_VERSION,
-      teacherUid: value.teacherUid,
-    };
-  }
-
-  return {
-    ...snapshotWithCandidate,
-    schemaVersion: CLOUD_SCHEMA_VERSION_LEGACY,
-  };
+  return isCloudRuleCandidate(value.ruleCandidate)
+    ? { ...snapshot, ruleCandidate: value.ruleCandidate }
+    : snapshot;
 }
 
 export function parseCloudSubmissionPayload(value: unknown): CloudSubmissionPayload | null {
@@ -252,7 +223,6 @@ function isCloudPublicClass(value: unknown): value is CloudPublicClass {
   return (
     isRecord(value) &&
     typeof value.classId === "string" &&
-    typeof value.name === "string" &&
     (value.status === "active" || value.status === "archived") &&
     Array.isArray(value.students) &&
     value.students.every(isCloudPublicStudent)
@@ -263,8 +233,7 @@ function isCloudPublicStudent(value: unknown): value is CloudPublicStudent {
   return (
     isRecord(value) &&
     typeof value.studentId === "string" &&
-    typeof value.studentNumber === "string" &&
-    typeof value.displayName === "string"
+    typeof value.studentNumber === "string"
   );
 }
 

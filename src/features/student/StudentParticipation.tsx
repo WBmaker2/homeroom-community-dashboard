@@ -1,6 +1,6 @@
 import { CheckCircle2, Send } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import type { ParsedCloudActivitySnapshot } from "../../domain/cloudParticipation";
+import type { CloudActivitySnapshot } from "../../domain/cloudParticipation";
 import {
   canAcceptSubmission,
   findStudentByNumber,
@@ -40,7 +40,7 @@ export function StudentParticipation({
   const [targetStudentId, setTargetStudentId] = useState(state.homeroomClass.students[0]?.studentId ?? "");
   const [voteChoice, setVoteChoice] = useState<"agree" | "needsRevision">("agree");
   const [message, setMessage] = useState("");
-  const [cloudSnapshot, setCloudSnapshot] = useState<ParsedCloudActivitySnapshot | null>(null);
+  const [cloudSnapshot, setCloudSnapshot] = useState<CloudActivitySnapshot | null>(null);
   const [cloudSubmissions, setCloudSubmissions] = useState<ParticipationSubmission[]>([]);
   const [isCloudLookupPending, setIsCloudLookupPending] = useState(false);
   const localActivity = useMemo(
@@ -56,7 +56,8 @@ export function StudentParticipation({
     () =>
       cloudSnapshot?.homeroomClass.students.map((student) => ({
         ...student,
-        name: student.displayName,
+        name: `${student.studentNumber}번`,
+        displayName: `${student.studentNumber}번`,
       })) ?? [],
     [cloudSnapshot],
   );
@@ -294,7 +295,24 @@ export function StudentParticipation({
           </label>
           <label>
             학급 번호
-            <input value={studentNumber} onChange={(event) => setStudentNumber(event.target.value)} />
+            {isCloudActivity ? (
+              <select
+                value={findStudentByNumber(cloudStudents, studentNumber)?.studentNumber ?? ""}
+                onChange={(event) => setStudentNumber(event.target.value)}
+              >
+                <option value="">번호 선택</option>
+                {cloudStudents.map((student) => (
+                  <option key={student.studentId} value={student.studentNumber}>
+                    {student.displayName}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                value={studentNumber}
+                onChange={(event) => setStudentNumber(event.target.value)}
+              />
+            )}
           </label>
         </div>
 

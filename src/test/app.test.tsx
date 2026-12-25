@@ -11,6 +11,7 @@ import {
   serializeSnapshot,
   type HomeroomDataSnapshot,
 } from "../domain/persistence";
+import { createCloudActivitySnapshot } from "../domain/cloudParticipation";
 import { createAbsoluteAppUrl } from "../domain/appRoutes";
 import { TEACHER_SESSION_STORAGE_KEY } from "../services/firebaseTeacherAuth";
 import {
@@ -143,6 +144,74 @@ describe("homeroom app workflows", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("lets students join a cloud activity by picking numbers without seeing names", async () => {
+    const user = userEvent.setup();
+    const activityCode = "PRAISE-TEST-2345";
+    const teacherSnapshot = createOperationsSnapshot({
+      code: activityCode,
+      type: "praiseReport",
+      opensAt: "2020-01-01T00:00:00+09:00",
+      closesAt: "2099-12-31T18:00:00+09:00",
+    });
+    const homeroomClass = {
+      ...teacherSnapshot.homeroomClasses[0]!,
+      students: [
+        { studentId: "student-a", studentNumber: "1", name: "홍길동", displayName: "길동" },
+        { studentId: "student-b", studentNumber: "2", name: "성춘향", displayName: "춘향" },
+      ],
+    };
+    const publicActivity = createCloudActivitySnapshot({
+      teacherId: "T-ABCDEFGH",
+      teacherUid: "uid-teacher-1",
+      homeroomClass,
+      activity: teacherSnapshot.activities[0]!,
+      ruleCandidates: [],
+      publishedAt: "2026-05-05T10:00:00.000Z",
+    });
+
+    vi.stubEnv("VITE_FIREBASE_PROJECT_ID", "homeroom-test-project");
+    vi.stubEnv("VITE_FIREBASE_API_KEY", "api-key-123");
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async (_url, options) =>
+        new Response(
+          options?.method === "PATCH"
+            ? "{}"
+            : JSON.stringify({
+                fields: { payload: { stringValue: JSON.stringify(publicActivity) } },
+              }),
+          { status: 200 },
+        ),
+    );
+
+    renderAt(`/join/${activityCode}`);
+
+    const numberSelect = await screen.findByRole("combobox", { name: "학급 번호" });
+    const targetSelect = screen.getByRole("combobox", { name: "칭찬할 학생" });
+    expect(within(numberSelect).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "번호 선택",
+      "1번",
+      "2번",
+    ]);
+    expect(within(targetSelect).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "1번",
+      "2번",
+    ]);
+
+    await user.selectOptions(numberSelect, "1번");
+    await user.selectOptions(targetSelect, "2번");
+    await user.type(screen.getByLabelText("칭찬 내용"), "청소를 도와주었어요");
+    await user.click(screen.getByRole("button", { name: "제출" }));
+
+    expect((await screen.findByRole("status")).textContent).toContain("제출되었습니다.");
+    const write = fetchSpy.mock.calls.find(([, options]) => options?.method === "PATCH");
+    const fields = JSON.parse(write?.[1]?.body as string).fields;
+    expect(JSON.parse(fields.payload.stringValue).submission).toMatchObject({
+      studentId: "student-a",
+      targetStudentId: "student-b",
+    });
   });
 
   it("keeps the student route separated from teacher controls", async () => {

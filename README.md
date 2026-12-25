@@ -26,6 +26,19 @@ VITE_FIREBASE_API_KEY=...
 VITE_FIREBASE_PARTICIPATION_COLLECTION=homeroomPublicActivities
 ```
 
+### 학생 이름 보호
+
+공개 활동 문서(스키마 3)에는 학생 번호만 저장하고 이름과 학급명은 저장하지 않습니다. 명단은 교사 브라우저에만 있으며, 학생은 활동 코드로 들어와 번호만 고릅니다. 보안 규칙은 활동 목록 조회와 이름이 들어 있던 옛 문서(스키마 1, 2)의 읽기를 막습니다.
+
+옛 문서에 남은 이름은 다음 도구로 지웁니다. `--apply`가 없으면 개수만 셉니다.
+
+```bash
+FIRESTORE_ACCESS_TOKEN="$(gcloud auth print-access-token)" node scripts/redact-public-rosters.mjs --project <프로젝트 ID>
+FIRESTORE_ACCESS_TOKEN="$(gcloud auth print-access-token)" node scripts/redact-public-rosters.mjs --project <프로젝트 ID> --apply
+```
+
 ## 배포
 
 `main` 브랜치에 push하면 GitHub Actions가 테스트와 빌드를 실행한 뒤 GitHub Pages로 배포합니다.
+
+보안 규칙은 이 배포에 포함되지 않으므로 `firebase deploy --only firestore:rules`로 따로 배포합니다. 스키마가 바뀐 버전은 앱과 규칙을 이어서 배포해야 게시와 학생 참여가 끊기지 않습니다.

@@ -2,20 +2,13 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isLegacyHomeroomActivity(data) {
-      return data.app == "homeroom-community-dashboard" && data.schemaVersion == 1;
-    }
-
-    function isOwnerAwareHomeroomActivity(data) {
-      return data.app == "homeroom-community-dashboard" && data.schemaVersion == 2;
-    }
-
-    function isHomeroomActivity(data) {
-      return isLegacyHomeroomActivity(data) || isOwnerAwareHomeroomActivity(data);
+    // Schema 1 and 2 activities contain student names, so they are never served.
+    function isPublicHomeroomActivity(data) {
+      return data.app == "homeroom-community-dashboard" && data.schemaVersion == 3;
     }
 
     function isHomeroomActivityWrite(code) {
-      return isOwnerAwareHomeroomActivity(request.resource.data)
+      return isPublicHomeroomActivity(request.resource.data)
         && request.resource.data.code == code
         && request.resource.data.teacherUid is string
         && request.resource.data.teacherUid == request.auth.uid
@@ -30,7 +23,8 @@ service cloud.firestore {
     }
 
     function isSubmissionCreate() {
-      return isHomeroomActivity(request.resource.data)
+      return request.resource.data.app == "homeroom-community-dashboard"
+        && request.resource.data.schemaVersion == 1
         && request.resource.data.classId is string
         && request.resource.data.activityId is string
         && request.resource.data.studentId is string
@@ -41,7 +35,7 @@ service cloud.firestore {
     function isSubmissionForParentActivity(code) {
       let parent = get(/databases/$(database)/documents/homeroomPublicActivities/$(code));
 
-      return isHomeroomActivity(parent.data)
+      return isPublicHomeroomActivity(parent.data)
         && request.resource.data.classId == parent.data.classId
         && request.resource.data.activityId == parent.data.activityId;
     }
@@ -52,12 +46,9 @@ service cloud.firestore {
       return parent.data.teacherUid is string && request.auth != null && request.auth.uid == parent.data.teacherUid;
     }
 
-    function isExistingHomeroomActivity() {
-      return isHomeroomActivity(resource.data);
-    }
-
     match /homeroomPublicActivities/{code} {
-      allow read: if isExistingHomeroomActivity();
+      allow get: if isPublicHomeroomActivity(resource.data);
+      allow list: if false;
       allow create: if request.auth != null && isHomeroomActivityWrite(code);
       allow update: if request.auth != null && isHomeroomActivityWrite(code)
         && request.resource.data.teacherUid == resource.data.teacherUid
